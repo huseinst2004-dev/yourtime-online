@@ -67,15 +67,18 @@ class Nudger(private val c: Context, private val db: NabdDb) {
 }
 
 /** إدارة بيانات المستخدم: حذف كامل وتصدير. */
-class DataManager(private val c: Context, private val db: NabdDb) {
+class DataManager(private val c: Context, private val db: NabdDb, private val ingest: Ingest) {
     private val dao = db.dao()
 
     /** يمسح كل ما سُجّل. نضبط نقطة الاستئناف على "الآن" حتى لا يعيد التطبيق قراءة أيام أندرويد السابقة. */
     suspend fun deleteAll(alsoSchedules: Boolean, now: Long = System.currentTimeMillis()) {
-        db.withTransaction {
-            dao.wipeApps(); dao.wipeScreens(); dao.wipeSent(); dao.wipeCheckpoint()
-            if (alsoSchedules) dao.wipeSchedules()
-            dao.saveCheckpoint(Checkpoint(0, now, "", null))
+        // داخل قفل المزامنة: لا تُكمل مزامنة جارية فتعيد كتابة بيانات حُذفت للتو (انظر Ingest.exclusive).
+        ingest.exclusive {
+            db.withTransaction {
+                dao.wipeApps(); dao.wipeScreens(); dao.wipeSent(); dao.wipeCheckpoint()
+                if (alsoSchedules) dao.wipeSchedules()
+                dao.saveCheckpoint(Checkpoint(0, now, "", null))
+            }
         }
     }
 

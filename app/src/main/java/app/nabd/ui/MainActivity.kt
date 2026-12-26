@@ -27,6 +27,9 @@ import app.nabd.NabdApp
 import app.nabd.R
 import app.nabd.core.*
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import app.nabd.data.todayKeys
 import kotlinx.coroutines.flow.map
 import app.nabd.data.AppRow
 import app.nabd.data.UsageAccess
@@ -68,21 +71,27 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DashVm(private val app: NabdApp) : androidx.lifecycle.ViewModel() {
-    private val day = dayKeyOf(System.currentTimeMillis(), ZoneId.systemDefault())
-    val screenMs = app.db.dao().screenMsForDay(day)
-    val apps = app.db.dao().appsForDay(day)
     private val zone = ZoneId.systemDefault()
+
+    // "اليوم" يتجدد بعد منتصف الليل (انظر todayKeys)؛ لو ثبّتناه هنا لبقيت اللوحة تعرض أمس إن بقيت العملية حية.
+    private val today = todayKeys(zone)
+    val screenMs = today.flatMapLatest { app.db.dao().screenMsForDay(it) }
+    val apps = today.flatMapLatest { app.db.dao().appsForDay(it) }
+
+    /** أسماء التطبيقات تُحلّ خارج الخيط الرئيسي (استعلام PackageManager بطيء) وتصل للواجهة جاهزة. */
+    val labels = apps.map { rows -> rows.associate { it.pkg to app.label(it.pkg) } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+
     val scheds = app.db.dao().schedules().map { l -> l.map {
         Sched(it.id, it.name, Kind.valueOf(it.kind), it.daysMask, it.startMin, it.endMin, it.limitMin, it.enabled) } }
-    val dayView = combine(app.db.dao().screensForDay(day), scheds) { screens, sc ->
+    val dayView = combine(today.flatMapLatest { d -> app.db.dao().screensForDay(d).map { d to it } }, scheds) { (day, screens), sc ->
         val map = MinuteMap.from(screens.map { Span("", it.startMs, it.endMs, day) }, zone)
-        val dow = java.time.LocalDate.now(zone).dayOfWeek
+        val dow = History.dateOf(day).dayOfWeek
         DayView(map, sc, dow, ScheduleEval.evaluate(map, sc, dow))
     }
     fun toggle(id: Long, on: Boolean) { viewModelScope.launch { app.db.dao().setScheduleEnabled(id, on) } }
     init { viewModelScope.launch { runCatching { app.ingest.run() } } }
-    fun label(pkg: String): String = app.label(pkg)
 }
 
 @Composable private fun Dashboard(onManage: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) {
@@ -91,6 +100,7 @@ class DashVm(private val app: NabdApp) : androidx.lifecycle.ViewModel() {
         @Suppress("UNCHECKED_CAST") override fun <T : androidx.lifecycle.ViewModel> create(c: Class<T>) = DashVm(app) as T })
     val ms by vm.screenMs.collectAsStateWithLifecycle(0L)
     val rows by vm.apps.collectAsStateWithLifecycle(emptyList<AppRow>())
+    val labels by vm.labels.collectAsStateWithLifecycle(emptyMap<String, String>())
     val total = rows.sumOf { it.fgMs }.coerceAtLeast(1)
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -120,7 +130,7 @@ class DashVm(private val app: NabdApp) : androidx.lifecycle.ViewModel() {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(vm.label(r.pkg)); Text(fmt(r.fgMs))
+                        Text(labels[r.pkg] ?: AppLabels.fallback(r.pkg)); Text(fmt(r.fgMs))
                     }
                     LinearProgressIndicator(progress = { r.fgMs.toFloat() / total }, Modifier.fillMaxWidth().padding(top = 6.dp))
                     Text("${r.sessions} · ${r.fgMs * 100 / total}%", style = MaterialTheme.typography.bodySmall)

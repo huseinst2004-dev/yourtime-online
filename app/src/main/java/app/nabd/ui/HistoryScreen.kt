@@ -23,8 +23,10 @@ import app.nabd.NabdApp
 import app.nabd.R
 import app.nabd.core.*
 import app.nabd.data.AppRow
+import app.nabd.data.todayKeys
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 
@@ -34,28 +36,33 @@ data class Series(val keys: List<Int>, val values: List<Long>)
 class HistoryVm(private val app: NabdApp) : ViewModel() {
     private val dao = app.db.dao()
     private val zone = ZoneId.systemDefault()
-    private val today = LocalDate.now(zone)
-    val todayKey = History.keyOf(today)
+
+    // "اليوم" يتجدد بعد منتصف الليل (انظر todayKeys)؛ لا نثبّته عند إنشاء الـ ViewModel.
+    private val today: Flow<Int> = todayKeys(zone)
 
     val mode = MutableStateFlow(Mode.WEEK)
-    val selectedDay = MutableStateFlow(todayKey)
+    val selectedDay = MutableStateFlow<Int?>(null)   // null = اليوم الحالي أياً كان
     val pkg = MutableStateFlow<String?>(null)
 
-    fun setMode(m: Mode) { mode.value = m; if (m == Mode.DAY) { pkg.value = null; selectedDay.value = todayKey } }
+    /** اليوم المعروض فعلياً: المختار أو اليوم الحالي. */
+    val shownDay: Flow<Int> = combine(selectedDay, today) { sel, t -> sel ?: t }
 
-    val series: Flow<Series> = combine(mode, pkg) { m, p -> m to p }.flatMapLatest { (m, p) ->
-        if (m == Mode.DAY) dao.screensForDay(todayKey).map { rows ->
-            val map = MinuteMap.from(rows.map { Span("", it.startMs, it.endMs, todayKey) }, zone)
+    fun setMode(m: Mode) { mode.value = m; if (m == Mode.DAY) { pkg.value = null; selectedDay.value = null } }
+
+    val series: Flow<Series> = combine(mode, pkg, today) { m, p, t -> Triple(m, p, t) }.flatMapLatest { (m, p, t) ->
+        if (m == Mode.DAY) dao.screensForDay(t).map { rows ->
+            val map = MinuteMap.from(rows.map { Span("", it.startMs, it.endMs, t) }, zone)
             Series((0 until 24).toList(), History.hourly(map).map { it * 60_000L })
         } else {
-            val keys = History.dayKeys(today, m.days)
+            val keys = History.dayKeys(History.dateOf(t), m.days)
             val src = if (p == null) dao.screenTotals(keys.first(), keys.last()) else dao.appTotals(p, keys.first(), keys.last())
-            src.map { Series(keys, History.fill(keys, it.associate { t -> t.dayKey to t.ms })) }
+            src.map { Series(keys, History.fill(keys, it.associate { t2 -> t2.dayKey to t2.ms })) }
         }
     }
-    val apps: Flow<List<AppRow>> = selectedDay.flatMapLatest { dao.appsForDay(it) }
+    val apps: Flow<List<AppRow>> = shownDay.flatMapLatest { dao.appsForDay(it) }
 
-    fun label(p: String) = app.label(p)
+    /** أسماء التطبيقات تُحلّ خارج الخيط الرئيسي (استعلام PackageManager بطيء) وتصل للواجهة جاهزة. */
+    val labels: Flow<Map<String, String>> = apps.map { rows -> rows.associate { it.pkg to app.label(it.pkg) } }.flowOn(Dispatchers.Default)
 }
 
 private fun fmtMs(ms: Long): String { val m = ms / 60_000; return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" }
@@ -67,7 +74,8 @@ private fun dayLabel(key: Int) = History.dateOf(key).let { "${it.dayOfMonth}/${i
     val vm: HistoryVm = viewModel(factory = object : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(c: Class<T>) = HistoryVm(app) as T })
     val mode by vm.mode.collectAsStateWithLifecycle()
-    val sel by vm.selectedDay.collectAsStateWithLifecycle()
+    val sel by vm.shownDay.collectAsStateWithLifecycle(History.keyOf(LocalDate.now()))
+    val labels by vm.labels.collectAsStateWithLifecycle(emptyMap<String, String>())
     val pkg by vm.pkg.collectAsStateWithLifecycle()
     val series by vm.series.collectAsStateWithLifecycle(Series(emptyList(), emptyList()))
     val rows by vm.apps.collectAsStateWithLifecycle(emptyList())
@@ -88,7 +96,7 @@ private fun dayLabel(key: Int) = History.dateOf(key).let { "${it.dayOfMonth}/${i
         }
         item {
             pkg?.let { p ->
-                AssistChip(onClick = { vm.pkg.value = null }, label = { Text("${vm.label(p)}  ✕") })
+                AssistChip(onClick = { vm.pkg.value = null }, label = { Text("${labels[p] ?: AppLabels.fallback(p)}  ✕") })
             }
             Text(fmtMs(stats.total), style = MaterialTheme.typography.displaySmall)
             if (mode != Mode.DAY) Text(stringResource(R.string.avg_per_day, fmtMs(stats.avgPerDay)), style = MaterialTheme.typography.bodyMedium)
@@ -103,7 +111,7 @@ private fun dayLabel(key: Int) = History.dateOf(key).let { "${it.dayOfMonth}/${i
             items(rows, key = { it.pkg }) { r ->
                 Card(onClick = { vm.pkg.value = r.pkg }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(vm.label(r.pkg)); Text(fmtMs(r.fgMs)) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(labels[r.pkg] ?: AppLabels.fallback(r.pkg)); Text(fmtMs(r.fgMs)) }
                         LinearProgressIndicator(progress = { r.fgMs.toFloat() / total }, Modifier.fillMaxWidth().padding(top = 6.dp))
                     }
                 }

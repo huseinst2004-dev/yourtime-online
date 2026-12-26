@@ -16,6 +16,12 @@ class Ingest(private val db: NabdDb, private val src: UsageSource, private val z
 
     suspend fun run(now: Long = System.currentTimeMillis()) = lock.withLock { runLocked(now) }
 
+    /**
+     * يشغّل كتلة (مثل حذف كل البيانات) بشكل حصري مع المزامنة. بدونه قد تُكمل مزامنة جارية فتكتب جلساتها القديمة
+     * وتكتب فوق نقطة البداية الجديدة، فتعود البيانات التي حذفها المستخدم. لا تستدعِ run() من داخل الكتلة (القفل غير متداخل).
+     */
+    suspend fun <T> exclusive(block: suspend () -> T): T = lock.withLock { block() }
+
     private suspend fun runLocked(now: Long) {
         val cp = dao.checkpoint()
         // لماذا 7 أيام: أندرويد لا يحتفظ بالأحداث الخام أكثر من ~7-10 أيام، فلا فائدة من الرجوع أبعد.
