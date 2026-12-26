@@ -11,12 +11,19 @@ class NabdApp : Application() {
     val ingest by lazy { Ingest(db, UsageSource(this)) }
     val nudger by lazy { app.nabd.data.Nudger(this, db) }
     val keepDays get() = Prefs.keepDays(this)
-    val data by lazy { DataManager(this, db) }
+    val data by lazy { DataManager(this, db, ingest) }
 
-    /** اسم التطبيق للعرض؛ إن لم يكن مرئياً لنا نعرض آخر جزء من اسم الحزمة بدل الاسم الكامل. */
-    fun label(pkg: String): String = runCatching {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-    }.getOrDefault(pkg.substringAfterLast('.'))
+    private val labelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * اسم التطبيق للعرض؛ إن لم يكن مرئياً لنا نعرض آخر جزء من اسم الحزمة بدل الاسم الكامل.
+     * استعلام PackageManager بطيء نسبياً: يُخزَّن، ويجب استدعاؤه من خيط خلفي (flowOn(Default) في الـ ViewModel)
+     * لا أثناء رسم الواجهة.
+     */
+    fun label(pkg: String): String = labelCache.getOrPut(pkg) {
+        runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }
+            .getOrDefault(app.nabd.core.AppLabels.fallback(pkg))
+    }
 
     override fun onCreate() {
         super.onCreate(); IngestWorker.schedule(this)
