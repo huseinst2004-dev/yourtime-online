@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun SettingsScreen(onBack: () -> Unit) {
+@Composable fun SettingsScreen(onBack: () -> Unit, onExcluded: () -> Unit) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as NabdApp
     val scope = rememberCoroutineScope()
@@ -84,6 +84,11 @@ import kotlinx.coroutines.withContext
         HorizontalDivider()
         Text(stringResource(R.string.access_title), style = MaterialTheme.typography.titleMedium)
         OutlinedButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) { Text(stringResource(R.string.access_btn)) }
+
+        HorizontalDivider()
+        Text(stringResource(R.string.excl_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.excl_desc), style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onExcluded) { Text(stringResource(R.string.excl_btn)) }
 
         HorizontalDivider()
         Text(stringResource(R.string.del_title), style = MaterialTheme.typography.titleMedium)

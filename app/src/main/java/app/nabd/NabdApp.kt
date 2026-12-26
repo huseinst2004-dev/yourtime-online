@@ -37,7 +37,10 @@ class NabdApp : Application() {
             // المشغّل (Launcher) ليس استخداماً حقيقياً: نستبعده مرة واحدة، ويبقى للمستخدم تغيير ذلك لاحقاً
             if (!Prefs.homeSeeded(this@NabdApp)) {
                 val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.distinct()
+                // نتجاهل FallbackHome: تطبيق الإعدادات يعلنه بفئة HOME (شاشة احتياطية أثناء الإقلاع) وليس مشغّلاً حقيقياً.
+                packageManager.queryIntentActivities(home, 0)
+                    .filterNot { it.activityInfo.name.endsWith("FallbackHome") }
+                    .map { it.activityInfo.packageName }.distinct()
                     .forEach { dao.exclude(ExcludedApp(it)) }
                 Prefs.setHomeSeeded(this@NabdApp)
             }

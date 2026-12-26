@@ -52,4 +52,9 @@
     <string name="del_done">Data deleted</string>
     <string name="sched_sleep">Sleep</string>
     <string name="sched_work">Work</string>
+    <string name="excl_title">Excluded apps</string>
+    <string name="excl_desc">Hide apps such as the launcher or clock from app lists and percentages. Total screen time and exports are unchanged.</string>
+    <string name="excl_btn">Choose apps</string>
+    <string name="excl_empty">No apps recorded yet. Use the phone for a while and they will appear here.</string>
+    <string name="excl_hint">Switch on to hide an app</string>
 </resources>

@@ -64,6 +64,8 @@ data class AppRow(val pkg: String, val fgMs: Long, val sessions: Int, val lastMs
     @Query("UPDATE ScheduleE SET enabled=:on WHERE id=:id") suspend fun setScheduleEnabled(id: Long, on: Boolean)
     @Query("DELETE FROM ScheduleE") suspend fun wipeSchedules()
 
+    @Query("SELECT DISTINCT pkg FROM AppSessionE") fun knownPkgs(): Flow<List<String>>
+    @Query("SELECT pkg FROM ExcludedApp") fun excludedPkgs(): Flow<List<String>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun exclude(e: ExcludedApp)
     @Query("DELETE FROM ExcludedApp WHERE pkg=:pkg") suspend fun include(pkg: String)
     @Query("DELETE FROM AppSessionE WHERE dayKey < :day") suspend fun pruneApps(day: Int)
