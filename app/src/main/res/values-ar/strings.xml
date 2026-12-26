@@ -52,4 +52,9 @@
     <string name="del_done">تم حذف البيانات</string>
     <string name="sched_sleep">النوم</string>
     <string name="sched_work">العمل</string>
+    <string name="excl_title">التطبيقات المستبعدة</string>
+    <string name="excl_desc">أخفِ تطبيقات مثل المشغّل أو الساعة من قوائم التطبيقات والنسب. وقت الشاشة الإجمالي والتصدير لا يتغيران.</string>
+    <string name="excl_btn">اختيار التطبيقات</string>
+    <string name="excl_empty">لا توجد تطبيقات مسجّلة بعد. استخدم الهاتف قليلاً وستظهر هنا.</string>
+    <string name="excl_hint">فعّل المفتاح لإخفاء التطبيق</string>
 </resources>
