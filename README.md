@@ -1,5 +1,7 @@
 # YourTime Online (يورتايم اونلاين)
 
+[![CI](https://github.com/huseinst2004-dev/yourtime-online/actions/workflows/ci.yml/badge.svg)](https://github.com/huseinst2004-dev/yourtime-online/actions/workflows/ci.yml)
+
 A privacy-first Android app that shows how long you use your phone, which apps you use, and how that compares with your own **Active** and **Idle** (rest) schedules.
 
 - **Local only.** The app declares no `INTERNET` permission and has no cloud backup. Your usage never leaves the phone.
