@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded runs of the same ref so pushes do not pile up.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -18,6 +23,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
+      # Caches ~/.gradle and validates the wrapper; read-only cache on non-default branches.
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
