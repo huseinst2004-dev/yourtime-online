@@ -1,0 +1,16 @@
+# build outputs and caches
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+# local machine config and secrets
+local.properties
+*.jks
+*.keystore
+signing/
+# distributables and personal screenshots (never commit)
+releases/
+docs/screenshots/
+*.apk
+*.aab
