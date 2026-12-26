@@ -44,11 +44,12 @@ class MainActivity : ComponentActivity() {
     var granted by remember { mutableStateOf(UsageAccess.granted(ctx)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = UsageAccess.granted(ctx) }
     var screen by rememberSaveable { mutableStateOf(0) }   // 0 لوحة، 1 جداول، 2 سجل
-    androidx.activity.compose.BackHandler(enabled = screen != 0) { screen = 0 }
+    androidx.activity.compose.BackHandler(enabled = screen != 0) { screen = if (screen == 4) 3 else 0 }   // من شاشة الاستبعاد نرجع للإعدادات
     if (!granted) Onboarding() else when (screen) {
         1 -> SchedulesScreen { screen = 0 }
         2 -> HistoryScreen { screen = 0 }
-        3 -> SettingsScreen { screen = 0 }
+        3 -> SettingsScreen(onBack = { screen = 0 }, onExcluded = { screen = 4 })
+        4 -> ExcludedAppsScreen { screen = 3 }
         else -> Dashboard(onManage = { screen = 1 }, onHistory = { screen = 2 }, onSettings = { screen = 3 })
     }
 }
